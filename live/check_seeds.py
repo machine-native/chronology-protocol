@@ -14,7 +14,7 @@ Usage:
   python live/check_seeds.py seed2.example:18026 seed3.example:18026
 """
 from __future__ import annotations
-import socket, struct, sys, time
+import hashlib, socket, struct, sys, time
 
 MAGIC = bytes.fromhex("f00ba726")
 GENESIS = "00000000ad12f3ecd9b14e4276ac98936fb0d658f05dce95ad35d18fceee208a"
@@ -102,7 +102,24 @@ def inventory(host, port, timeout=20):
                 getblocks_from(new[-1])
         if not inv:
             raise RuntimeError("no inv within timeout")
-        return [h[::-1].hex() for h in inv], ver
+        # Silence ends the read only if the peer is still answering. A peer that
+        # stalled mid-read is also silent, and counting that as the tip would
+        # report a truncated chain as a shorter one. So ask for the last block:
+        # if it arrives, the silence meant "nothing after this".
+        s.sendall(_msg("getdata", _varint(1) + struct.pack("<I", 2) + inv[-1]))
+        end = time.time() + timeout
+        while time.time() < end:
+            try:
+                cmd, body = _read(s)
+            except (TimeoutError, socket.timeout):
+                break
+            if cmd is None:
+                break
+            if cmd == "block" and hashlib.sha256(hashlib.sha256(body[:80]).digest()).digest() == inv[-1]:
+                return [h[::-1].hex() for h in inv], ver
+        raise RuntimeError(f"peer went silent after {len(inv)} blocks and did not "
+                           "answer a getdata for the last one; height unknown "
+                           f"(at least {len(inv)})")
     finally:
         s.close()
 

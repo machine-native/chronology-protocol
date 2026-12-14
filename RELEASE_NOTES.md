@@ -803,7 +803,11 @@ locator, and took the answer as the whole chain:
 
 All four now page as `live/fetch_tip_context.py` already did: ask again from the
 last hash received, stop when the seed goes silent, and treat silence before any
-page as a failure rather than an empty chain. Re-run against all three seeds: 2020
+page as a failure rather than an empty chain. `check_seeds.py` also asks for the last block
+before accepting silence as the tip, because a peer that stalls mid-read is silent
+too; if the block does not arrive, it reports the height as unknown rather than
+short. The other three download every block afterwards, which fails loudly on a
+dead peer, so they had that check already. Re-run against all three seeds: 2020
 blocks each, one chain, linkage verified from genesis.
 
 It was caught the same day by a disagreement, not by a test: the tool said 2000
