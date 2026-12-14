@@ -59,26 +59,50 @@ def inventory(host, port, timeout=20):
                        + struct.pack("<q", int(time.time()))
                        + struct.pack("<Q", 1) + b"\x00" * 10 + b"\xff\xff"
                        + socket.inet_aton("0.0.0.0") + struct.pack(">H", port)))
-        ver = None
-        deadline = time.time() + timeout
+        # A seed answers one getblocks with at most 2000 hashes. Asking once
+        # from the genesis locator therefore reported "height 2000" for every
+        # seed once the chain passed it, and agreement over the first 2000
+        # blocks hid everything after (found 2026-12-14). Page instead: ask
+        # again from the last hash received until the seed goes silent.
+        # Silence before any page is a failure, never an empty chain.
+        def getblocks_from(h):
+            s.sendall(_msg("getblocks", struct.pack("<i", 209) + _varint(1)
+                           + h + b"\x00" * 32))
+
+        ver, inv, seen = None, [], set()
+        deadline = time.time() + 180
         while time.time() < deadline:
-            cmd, body = _read(s)
+            try:
+                cmd, body = _read(s)
+            except (TimeoutError, socket.timeout):
+                if inv:
+                    break                      # asked for more, got silence: tip
+                raise RuntimeError("no inv within timeout")
             if cmd is None:
+                if inv:
+                    break
                 raise RuntimeError("closed before inv")
             if cmd == "BAD-MAGIC":
                 raise RuntimeError(f"wrong network magic {body.hex()}")
             if cmd == "version":
                 ver = struct.unpack("<i", body[:4])[0]
                 s.sendall(_msg("verack", b""))
-                s.sendall(_msg("getblocks", struct.pack("<i", 209) + _varint(1)
-                               + bytes.fromhex(GENESIS)[::-1] + b"\x00" * 32))
+                getblocks_from(bytes.fromhex(GENESIS)[::-1])
             elif cmd == "inv":
                 n = body[0] if body[0] < 0xFD else struct.unpack("<H", body[1:3])[0]
                 off = 1 if body[0] < 0xFD else 3
-                return [body[off + i*36 + 4: off + i*36 + 36][::-1].hex()
+                page = [body[off + i*36 + 4: off + i*36 + 36]
                         for i in range(n)
-                        if struct.unpack("<I", body[off + i*36: off + i*36 + 4])[0] == 2], ver
-        raise RuntimeError("no inv within timeout")
+                        if struct.unpack("<I", body[off + i*36: off + i*36 + 4])[0] == 2]
+                new = [h for h in page if h not in seen]
+                if not new:
+                    break
+                inv.extend(new)
+                seen.update(new)
+                getblocks_from(new[-1])
+        if not inv:
+            raise RuntimeError("no inv within timeout")
+        return [h[::-1].hex() for h in inv], ver
     finally:
         s.close()
 

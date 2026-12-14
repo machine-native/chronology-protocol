@@ -50,19 +50,37 @@ def fetch_chain():
                    + struct.pack("<q", int(time.time()))
                    + struct.pack("<Q", 1) + b"\x00" * 10 + b"\xff\xff"
                    + socket.inet_aton("0.0.0.0") + struct.pack(">H", SEED[1])))
-    inv = None
-    while inv is None:
-        cmd, body = _read(s)
-        if cmd is None: raise SystemExit("closed before inv")
+    # The peer answers one getblocks with at most 2000 hashes, so a single
+    # request from the genesis locator silently stopped at height 2000 once the
+    # chain passed it (2026-12-14). Page instead: ask again from the last hash
+    # received until the peer goes silent. Silence before any page is a failure.
+    def getblocks_from(h):
+        s.sendall(_msg("getblocks", struct.pack("<i", 209) + _varint(1) + h + b"\x00" * 32))
+
+    inv, seen = [], set()
+    s.settimeout(20)
+    while True:
+        try:
+            cmd, body = _read(s)
+        except (TimeoutError, socket.timeout):
+            if inv: break                      # asked for more, got silence: tip
+            raise SystemExit("no inv before timing out")
+        if cmd is None:
+            if inv: break
+            raise SystemExit("closed before inv")
         if cmd == "version":
             s.sendall(_msg("verack", b""))
-            s.sendall(_msg("getblocks", struct.pack("<i", 209) + _varint(1)
-                           + bytes.fromhex(GENESIS)[::-1] + b"\x00" * 32))
+            getblocks_from(bytes.fromhex(GENESIS)[::-1])
         elif cmd == "inv":
             n = body[0] if body[0] < 0xFD else struct.unpack("<H", body[1:3])[0]
             off = 1 if body[0] < 0xFD else 3
-            inv = [body[off + i * 36 + 4: off + i * 36 + 36] for i in range(n)
-                   if struct.unpack("<I", body[off + i * 36: off + i * 36 + 4])[0] == 2]
+            page = [body[off + i * 36 + 4: off + i * 36 + 36] for i in range(n)
+                    if struct.unpack("<I", body[off + i * 36: off + i * 36 + 4])[0] == 2]
+            new = [h for h in page if h not in seen]
+            if not new: break
+            inv.extend(new); seen.update(new)
+            getblocks_from(new[-1])
+    s.settimeout(30)
     blocks = {}
     for i in range(0, len(inv), 50):
         batch = inv[i:i + 50]

@@ -784,3 +784,32 @@ attestation tally was re-confirmed against a public explorer the same day (28 bl
 mismatches). Three stale counts there were recounted rather than incremented: the
 bundle count in the opening summary, the "nine of the ten proofs" sentence, and the
 "seventeen blocks" sentence. `verify_all` 16 → 17.
+
+# Unreleased — Three chain readers stopped at height 2000 (2026-12-14)
+
+The laboratory chain passed height 2000 on 2026-12-14, and a seed answers one
+`getblocks` with at most 2000 hashes. Three tools asked once, from the genesis
+locator, and took the answer as the whole chain:
+
+- `live/check_seeds.py` reported every seed at "height 2000" with the same tip, and
+  called them in agreement, while all three held 2020 blocks. Agreement over the
+  first 2000 blocks said nothing about the rest.
+- `live/fetch_full_chain.py`, which VERIFY.md step 5 tells a verifier to run, would
+  have written a 2000-block dump and reported linkage verified from genesis.
+- `fetch_chain()` in `scripts/assemble_sandwich_bundle.py`, which the binding
+  assembler uses, would not have found any anchor mined above 2000.
+
+All three now page as `live/fetch_tip_context.py` already did: ask again from the
+last hash received, stop when the seed goes silent, and treat silence before any
+page as a failure rather than an empty chain. Re-run against all three seeds: 2020
+blocks each, one chain, linkage verified from genesis.
+
+It was caught the same day by a disagreement, not by a test: the tool said 2000
+while the miner's own node said 2019. The first reading was wrong in one more way
+worth stating: it was taken as a sign that the seeds had stopped at 2000, when they
+had in fact already caught up with the miner.
+
+The first difficulty retarget, at block 2016, is visible to all three tools now:
+nBits stays `0x1d00ffff`, and the measured span nTime(2015) − nTime(0) is
+11,422,746 s (132.21 days, 9.44× the two-week target), clamped to 4,838,400 s. Both
+values were read from the chain's own bytes.
