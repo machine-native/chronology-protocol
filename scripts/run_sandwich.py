@@ -62,19 +62,35 @@ def fetch_tip_block():
                    + struct.pack("<q", int(time.time()))
                    + struct.pack("<Q", 1) + b"\x00" * 10 + b"\xff\xff"
                    + socket.inet_aton("0.0.0.0") + struct.pack(">H", SEED[1])))
-    inv = None
-    while inv is None:
-        cmd, body = _read(s)
-        if cmd is None: raise SystemExit("seed closed before inv")
+    # One getblocks returns at most 2000 hashes; asking once took block 2000 for
+    # the tip after the chain passed it (2026-12-14). Page until silence.
+    def getblocks_from(h):
+        s.sendall(_msg("getblocks", struct.pack("<i", 209) + _varint(1) + h + b"\x00" * 32))
+
+    inv, seen = [], set()
+    s.settimeout(20)
+    while True:
+        try:
+            cmd, body = _read(s)
+        except (TimeoutError, socket.timeout):
+            if inv: break                      # asked for more, got silence: tip
+            raise SystemExit("seed sent no inv before timing out")
+        if cmd is None:
+            if inv: break
+            raise SystemExit("seed closed before inv")
         if cmd == "version":
             s.sendall(_msg("verack", b""))
-            s.sendall(_msg("getblocks", struct.pack("<i", 209) + _varint(1)
-                           + bytes.fromhex(GENESIS)[::-1] + b"\x00" * 32))
+            getblocks_from(bytes.fromhex(GENESIS)[::-1])
         elif cmd == "inv":
             n = body[0] if body[0] < 0xFD else struct.unpack("<H", body[1:3])[0]
             off = 1 if body[0] < 0xFD else 3
-            inv = [body[off + i * 36 + 4: off + i * 36 + 36] for i in range(n)
-                   if struct.unpack("<I", body[off + i * 36: off + i * 36 + 4])[0] == 2]
+            page = [body[off + i * 36 + 4: off + i * 36 + 36] for i in range(n)
+                    if struct.unpack("<I", body[off + i * 36: off + i * 36 + 4])[0] == 2]
+            new = [h for h in page if h not in seen]
+            if not new: break
+            inv.extend(new); seen.update(new)
+            getblocks_from(new[-1])
+    s.settimeout(30)
     tip_internal = inv[-1]
     height = len(inv)
     s.sendall(_msg("getdata", _varint(1) + struct.pack("<I", 2) + tip_internal))

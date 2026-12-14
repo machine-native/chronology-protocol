@@ -785,10 +785,10 @@ mismatches). Three stale counts there were recounted rather than incremented: th
 bundle count in the opening summary, the "nine of the ten proofs" sentence, and the
 "seventeen blocks" sentence. `verify_all` 16 → 17.
 
-# Unreleased — Three chain readers stopped at height 2000 (2026-12-14)
+# Unreleased — Four chain readers stopped at height 2000 (2026-12-14)
 
 The laboratory chain passed height 2000 on 2026-12-14, and a seed answers one
-`getblocks` with at most 2000 hashes. Three tools asked once, from the genesis
+`getblocks` with at most 2000 hashes. Four tools asked once, from the genesis
 locator, and took the answer as the whole chain:
 
 - `live/check_seeds.py` reported every seed at "height 2000" with the same tip, and
@@ -798,8 +798,10 @@ locator, and took the answer as the whole chain:
   have written a 2000-block dump and reported linkage verified from genesis.
 - `fetch_chain()` in `scripts/assemble_sandwich_bundle.py`, which the binding
   assembler uses, would not have found any anchor mined above 2000.
+- `fetch_tip_block()` in `scripts/run_sandwich.py`, epoch 1's runner, would have
+  taken block 2000 as the tip and opened a session on a stale B0.
 
-All three now page as `live/fetch_tip_context.py` already did: ask again from the
+All four now page as `live/fetch_tip_context.py` already did: ask again from the
 last hash received, stop when the seed goes silent, and treat silence before any
 page as a failure rather than an empty chain. Re-run against all three seeds: 2020
 blocks each, one chain, linkage verified from genesis.
