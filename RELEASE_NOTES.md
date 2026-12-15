@@ -747,6 +747,12 @@ are kept in `live/anchor-evidence/orphans/` (`orphan-epoch12-h1698.hex`,
 `orphan-epoch12-h1701.hex`), and the commit that said 1698 is left as it was, corrected
 here rather than rewritten.
 
+The receipts for every send are in `reports/` as thirteen `submission-*.json` files: the
+1698 block to one seed, and the 1701 block, C and both burial blocks to all three. They
+were left out when this epoch was published and were added on 2026-12-15. Like every
+receipt in this repository, each one says `BLOCK_SENT_ACCEPTANCE_NOT_YET_PROVEN`: a block
+being sent is not proof it was accepted. The seeds' own chains are that proof.
+
 ## The burial blocks were mined here, and carry copies of the anchor
 
 After two orphans, a lone block at the tip was the weak point, so the two burial blocks

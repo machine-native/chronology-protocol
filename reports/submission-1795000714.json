@@ -1,0 +1,31 @@
+{
+  "host": "89.58.17.204",
+  "port": 18026,
+  "block_hash": "00000000c1e719a56f1125a39db0651887ca5932e80939ec58fcccbeda984034",
+  "raw_sha256": "e051c7faa88c01054f9f10e1ed6920e357e670a66d253f6dfdb0f802382b6acb",
+  "events": [
+    {
+      "event": "VERSION_SENT",
+      "protocol_version": 101
+    },
+    {
+      "event": "MESSAGE_RECEIVED",
+      "command": "version",
+      "bytes": 46
+    },
+    {
+      "event": "BLOCK_SENT",
+      "bytes": 306
+    },
+    {
+      "event": "MESSAGE_RECEIVED",
+      "command": "addr",
+      "bytes": 53
+    }
+  ],
+  "status": "BLOCK_SENT_ACCEPTANCE_NOT_YET_PROVEN",
+  "required_acceptance_evidence": [
+    "unmodified node log showing block acceptance or block-index inclusion",
+    "independent chain view showing the same block hash on the active chain"
+  ]
+}
